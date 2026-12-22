@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit } from '@angular/core';
 import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { first } from 'rxjs';
+import { first, flatMap } from 'rxjs';
 import { Luv2ShopFormService } from '../../services/luv2-shop-form.service';
 import { start } from '@popperjs/core';
 import { Country } from '../../common/country';
@@ -13,6 +13,8 @@ import { Router } from '@angular/router';
 import { OrderItem } from '../../common/order-item';
 import { Order } from '../../common/order';
 import { Purchase } from '../../common/purchase';
+import { environment } from '../../../environments/environment';
+import { PaymentInfo } from '../../common/payment-info';
 
 @Component({
   selector: 'app-checkout',
@@ -24,6 +26,14 @@ export class CheckoutComponent implements OnInit{
 
 
   totalPrice:number=0;
+
+  customerType: string = 'REGULAR';
+  finalPrice: number = 0;
+  savings: number = 0;
+  discountLoading: boolean = false;
+  discountError: string = '';
+  private discountRequestId: number = 0;
+
   totalQuantity:number=0;
   checkoutFormGroup:FormGroup;
   creditCardYears:number[]=[];
@@ -31,16 +41,25 @@ export class CheckoutComponent implements OnInit{
   countries:Country[]=[];
   shippingAddressStates:State[]=[];
   billingAddressStates:State[]=[];
+  storage:Storage=sessionStorage;
+
+  stripe=Stripe(environment.stripePublishableKey);
+  paymentInfo:PaymentInfo=new PaymentInfo();
+  cardElement:any;
+  displayError:any="";
+  isDisabled:boolean=false;
  constructor(private formBuilder:FormBuilder,private luv2ShopFormService:Luv2ShopFormService,private cartService:CartService,private checkoutSerivce:CheckoutService,private router:Router){
 
  }
  ngOnInit(): void {
+  this.setupStripePaymentForm();
   this.reviewCartDetails();
+  const theEmail=JSON.parse(this.storage.getItem('userEmail')!);
      this.checkoutFormGroup=this.formBuilder.group({
       customer:this.formBuilder.group({
         firstName:new FormControl('',[Validators.required,Validators.minLength(2),Luv2ShopValidators.notOnlyWhitespace]),
         lastName:new FormControl('',[Validators.required,Validators.minLength(2),Luv2ShopValidators.notOnlyWhitespace]),
-        email:new FormControl('',[Validators.required,Validators.pattern('^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,4}$')])
+        email:new FormControl(theEmail,[Validators.required,Validators.pattern('^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,4}$')])
       }),
       shippingAddress:this.formBuilder.group({
         street:new FormControl('',[Validators.required,Validators.minLength(2),Luv2ShopValidators.notOnlyWhitespace]),
@@ -57,33 +76,33 @@ export class CheckoutComponent implements OnInit{
         zipCode:new FormControl('',[Validators.required,Validators.minLength(2),Luv2ShopValidators.notOnlyWhitespace])
       }),
       creditCard:this.formBuilder.group({
-        cardType:new FormControl('',[Validators.required]),
-        nameOnCard:new FormControl('',[Validators.required,Validators.minLength(2),Luv2ShopValidators.notOnlyWhitespace]),
-        cardNumber:new FormControl('',[Validators.required,Validators.pattern('[0-9]{16}')]),
-        securityCode:new FormControl('',[Validators.required,Validators.pattern('[0-9]{3}')]),
-        expirationMonth:[''],
-        expirationYear:['']
+        // cardType:new FormControl('',[Validators.required]),
+        // nameOnCard:new FormControl('',[Validators.required,Validators.minLength(2),Luv2ShopValidators.notOnlyWhitespace]),
+        // cardNumber:new FormControl('',[Validators.required,Validators.pattern('[0-9]{16}')]),
+        // securityCode:new FormControl('',[Validators.required,Validators.pattern('[0-9]{3}')]),
+        // expirationMonth:[''],
+        // expirationYear:['']
       }),
 
      })
 
 
-     const startMonth:number=new Date().getMonth()+1;
-     console.log("startMonth: "+startMonth);
-     this.luv2ShopFormService.getCreditCardMonths(startMonth).subscribe(
-      data=>{
-        console.log("card months: "+JSON.stringify(data));
-        this.creditCardMonths=data;
+    //  const startMonth:number=new Date().getMonth()+1;
+    //  console.log("startMonth: "+startMonth);
+    //  this.luv2ShopFormService.getCreditCardMonths(startMonth).subscribe(
+    //   data=>{
+    //     console.log("card months: "+JSON.stringify(data));
+    //     this.creditCardMonths=data;
         
-      }
-     )
-     this.luv2ShopFormService.getCreditCardYears().subscribe(
-      data=>{
-        console.log('years '+JSON.stringify(data));
-        this.creditCardYears=data;
+    //   }
+    //  )
+    //  this.luv2ShopFormService.getCreditCardYears().subscribe(
+    //   data=>{
+    //     console.log('years '+JSON.stringify(data));
+    //     this.creditCardYears=data;
         
-      }
-     )
+    //   }
+    //  )
      this.luv2ShopFormService.getCountries().subscribe(
       data=>{
         console.log("retrieved countries "+JSON.stringify(data));
@@ -92,12 +111,57 @@ export class CheckoutComponent implements OnInit{
       }
      )
  }
+  setupStripePaymentForm() {
+    var elements=this.stripe.elements();
+    this.cardElement=elements.create('card',{hidePostalCode:true});
+    this.cardElement.mount('#card-element');
+    this.cardElement.on('change',(event:any)=>{
+this.displayError=document.getElementById('card-errors');
+if(event.complete){
+  this.displayError.textContent="";
+
+}else if (event.error){
+  this.displayError.textContent=event.error.message;
+}
+    })
+  }
+  
+  changeCustomerType(event: Event): void {
+    this.customerType = (event.target as HTMLSelectElement).value;
+    this.calculateDiscount();
+  }
+
+  calculateDiscount(): void {
+    const requestId = ++this.discountRequestId;
+    this.discountLoading = true;
+    this.discountError = '';
+
+    this.checkoutSerivce.calculateDiscount(
+      this.totalPrice,
+      this.customerType
+    ).subscribe({
+      next: (response) => {
+        if (requestId !== this.discountRequestId) return;
+
+        this.finalPrice = response.finalPrice;
+        this.savings = response.savings;
+        this.discountLoading = false;
+      },
+      error: () => {
+        if (requestId !== this.discountRequestId) return;
+
+        this.discountError = 'Unable to calculate discount. Please try again.';
+        this.discountLoading = false;
+      }
+    });
+  }
+
   reviewCartDetails() {
     this.cartService.totalQuantity.subscribe(
       totalQuantity=>this.totalQuantity=totalQuantity
     )
     this.cartService.totalPrice.subscribe(
-      totalPrice=>this.totalPrice=totalPrice
+      totalPrice=>{ this.totalPrice=totalPrice; this.calculateDiscount(); }
     )
   }
  get lastName(){
@@ -167,6 +231,10 @@ get creditCardSecurityCode(){
   }
  }
  onSubmit(){
+    if (this.isDisabled || this.discountLoading ||
+        this.discountError || this.finalPrice <= 0) {
+      return;
+    }
   console.log("Hnadling the submit button");
   console.log(this.checkoutFormGroup.get('customer').value);
   if(this.checkoutFormGroup.invalid){
@@ -175,7 +243,7 @@ get creditCardSecurityCode(){
 
   }
   let order=new Order();
-  order.totalPrice=this.totalPrice;
+  order.totalPrice=this.finalPrice;
   order.totalQuantity=this.totalQuantity;
 
   const cartItems=this.cartService.cartItems;
@@ -209,22 +277,64 @@ purchase.billingAddress.country = billingCountry.name;
 purchase.order=order;
 purchase.orderItems=orderItems;
 
-this.checkoutSerivce.placeOrder(purchase).subscribe(
-  {
-    next:response=>{
-      alert(`Your order has been recieved.\n Order tracking number: ${response.orderTrackingNumber}`)
-      this.resetCart();
-    },
-    error:err=>{
-      alert(`there was an error: ${err.message}`)
+this.paymentInfo.amount=Math.round(this.finalPrice*100);
+this.paymentInfo.currency="USD";
+this.paymentInfo.receiptEmail=purchase.customer.email;
+console.log(`this.paymentInfo.amount:${this.paymentInfo.amount}`);
+
+
+if(!this.checkoutFormGroup.invalid&&this.displayError.textContent===""){
+  this.isDisabled=true;
+  this.checkoutSerivce.createPaymentIntent(this.paymentInfo).subscribe(
+    (paymentIntentResponse)=>{
+      this.stripe.confirmCardPayment(paymentIntentResponse.client_secret,
+        {
+          payment_method:{
+            card:this.cardElement,
+            billing_details:{
+              email:purchase.customer.email,
+              name:`${purchase.customer.firstName} ${purchase.customer.lastName}`,
+              address:{
+                line1:purchase.billingAddress.street,
+                city:purchase.billingAddress.city,
+                state:purchase.billingAddress.state,
+                postal_code:purchase.billingAddress.zipCode,
+                country:this.billingAddressCountry.value.code
+              }
+            }
+          }
+        },{handleActions:false}
+      ).then((result:any)=>{
+        if(result.error){
+          alert(`There was an error:${result.error.message}`);
+          this.isDisabled=false
+        } else{
+          this.checkoutSerivce.placeOrder(purchase).subscribe({
+            next:(response:any)=>{
+              alert(`Your order has been received.\n Order tracking number:${response.orderTrackingNumber}`)
+              this.resetCart();
+              this.isDisabled=false
+            },
+            error:(err:any)=>{
+              alert(`There was an error:${err.message}`);
+              this.isDisabled=false
+            }
+          })
+        }
+      });
     }
-  }
-)
+  )
+}
+else{
+  this.checkoutFormGroup.markAllAsTouched();
+  return;
+}
  }
   resetCart() {
     this.cartService.cartItems=[];
     this.cartService.totalPrice.next(0);
     this.cartService.totalQuantity.next(0);
+    this.cartService.persistCartItems();
 
     this.checkoutFormGroup.reset();
     this.router.navigateByUrl("/products")
@@ -269,3 +379,6 @@ this.checkoutSerivce.placeOrder(purchase).subscribe(
  }
 
 }
+
+
+

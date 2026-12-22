@@ -1,0 +1,10 @@
+.gcloudignore
+.git/
+target/
+.env
+.env.*
+src/main/resources/application.properties
+*.p12
+*.pfx
+*.key
+*.sql

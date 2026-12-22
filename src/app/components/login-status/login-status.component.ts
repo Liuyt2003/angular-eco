@@ -13,6 +13,7 @@ import { OktaAuth } from '@okta/okta-auth-js';
 export class LoginStatusComponent implements OnInit{
   isAuthenticated:boolean=false;
   userFullName:string='';
+  storage:Storage=sessionStorage;
   constructor(private oktaAuthService:OktaAuthStateService,@Inject(OKTA_AUTH) private oktaAuth:OktaAuth){
 
   }
@@ -29,6 +30,10 @@ export class LoginStatusComponent implements OnInit{
     this.oktaAuth.getUser().then(
       (res)=>{
         this.userFullName=res.name as string;
+        const theEmail=res.email;
+
+        this.storage.setItem('userEmail',JSON.stringify(theEmail));
+
       }
     )
    }
