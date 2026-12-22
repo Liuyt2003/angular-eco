@@ -2,6 +2,14 @@
 
 A graduate course project built with Angular 19 and Java 17 / Spring Boot. ECO demonstrates product browsing, a reactive shopping cart, customer authentication, order history, discount calculation, and Stripe payment processing.
 
+## Deployment
+
+- **Frontend (Vercel):** [anugular.vercel.app](https://anugular.vercel.app)
+- **Backend (Google Cloud Run):** [angular-eco-backend](https://angular-eco-backend-556247673452.us-east1.run.app)
+- **Database:** TiDB Cloud (MySQL-compatible)
+
+These are the original deployment addresses; availability and parity with the final source code may vary.
+
 ## Features
 - Product catalog with keyword search, category filters, pagination, and product details.
 - Reactive cart and checkout forms with country/state selection.
@@ -13,7 +21,7 @@ A graduate course project built with Angular 19 and Java 17 / Spring Boot. ECO d
 ## Architecture
 - **Frontend:** Angular 19, TypeScript, RxJS, Angular Reactive Forms.
 - **Backend:** Spring Boot, Java 17, Spring Data JPA/REST, Spring Security, Maven.
-- **Database:** MySQL-compatible relational schema; sanitized demo catalog and reference data.
+- **Database:** TiDB Cloud (MySQL-compatible) with a relational schema; sanitized demo catalog and reference data.
 - **Integrations:** Okta and Stripe (test mode for development).
 
 ## Repository layout
@@ -24,7 +32,6 @@ angular-eco/
   public/                  Static frontend files
   backend/                 Spring Boot application and tests
   database/schema-and-seed.sql  Sanitized schema and demo data
-  oct24.drawio.png          Earlier design diagram
 ```
 
 ## Local setup
