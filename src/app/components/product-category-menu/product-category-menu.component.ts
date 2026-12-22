@@ -11,17 +11,25 @@ import { CommonModule } from '@angular/common';
   styleUrl: './product-category-menu.component.css'
 })
 export class ProductCategoryMenuComponent implements OnInit{
-  productCategories:ProductCategory[]=[];
+  productCategories: ProductCategory[] = [];
+  loading = true;
+  loadError = false;
   constructor(private productService:ProductService){}
   ngOnInit()  {
       this.listProductCategories();
   }
   listProductCategories() {
-    this.productService.getProductCategories().subscribe(
-    data=>{
-      console.log('Product Categories='+JSON.stringify(data));
-      this.productCategories=data;
-      
+    this.loading = true;
+    this.loadError = false;
+    this.productService.getProductCategories().subscribe({
+      next: data => {
+        this.productCategories = data;
+        this.loading = false;
+      },
+      error: () => {
+        this.loadError = true;
+        this.loading = false;
+      }
     });
   }
 }
