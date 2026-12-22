@@ -1,6 +1,6 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable } from '@angular/core';
-import {  map, Observable } from 'rxjs';
+import { map, Observable, retry, throwError, timer } from 'rxjs';
 import { Product } from '../common/product';
 import { ProductCategory } from '../common/product-category';
 import { environment } from '../../environments/environment';
@@ -90,7 +90,14 @@ searchProductsPaginate(thePage:number,thePageSize:number,theKeyword:string):Obse
 
   getProductCategories():Observable<ProductCategory[]> {
      return this.httpClient.get<GetResponseProductsCategory>(this.categoryUrl).pipe(
-      map(response => response._embedded.productCategory)
+      retry({
+        count: 2,
+        delay: (error: HttpErrorResponse, attempt) =>
+          error.status === 0 || error.status === 408 || error.status === 429 || error.status >= 500
+            ? timer(attempt * 1500)
+            : throwError(() => error)
+      }),
+      map(response => response._embedded.productCategory ?? [])
     );
   }
 
@@ -100,7 +107,7 @@ searchProductsPaginate(thePage:number,thePageSize:number,theKeyword:string):Obse
 
 }
 
-interface GetResponseProducts{
+export interface GetResponseProducts{
   _embedded:{
     products:Product[];
   },
