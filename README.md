@@ -1,4 +1,4 @@
-# ECO — Full-Stack E-Commerce Platform
+# Full-Stack E-Commerce Platform
 
 A graduate course project built with Angular 19 and Java 17 / Spring Boot. ECO demonstrates product browsing, a reactive shopping cart, customer authentication, order history, discount calculation, and Stripe payment processing.
 
