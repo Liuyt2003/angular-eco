@@ -1,59 +1,58 @@
-# AngularEco
+# ECO — Full-Stack E-Commerce Platform
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 19.2.27.
+A graduate course project built with Angular 19 and Java 17 / Spring Boot. ECO demonstrates product browsing, a reactive shopping cart, customer authentication, order history, discount calculation, and Stripe payment processing.
 
-## Development server
+## Features
+- Product catalog with keyword search, category filters, pagination, and product details.
+- Reactive cart and checkout forms with country/state selection.
+- Okta OAuth 2.0 / OIDC authentication with protected order history and bearer-token interception.
+- Stripe PaymentIntent-based checkout, backed by Spring Boot and persistent orders.
+- Customer-type discounts implemented with the Strategy and Factory patterns (regular, student and VIP).
+- JUnit tests for discount strategies, factory selection and discount service behavior.
 
-To start a local development server, run:
+## Architecture
+- **Frontend:** Angular 19, TypeScript, RxJS, Angular Reactive Forms.
+- **Backend:** Spring Boot, Java 17, Spring Data JPA/REST, Spring Security, Maven.
+- **Database:** MySQL-compatible relational schema; sanitized demo catalog and reference data.
+- **Integrations:** Okta and Stripe (test mode for development).
 
-```bash
-ng serve
+## Repository layout
+
+```text
+angular-eco/
+  src/                     Angular application
+  public/                  Static frontend files
+  backend/                 Spring Boot application and tests
+  database/schema-and-seed.sql  Sanitized schema and demo data
+  oct24.drawio.png          Earlier design diagram
 ```
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+## Local setup
 
-## Code scaffolding
+Prerequisites: Node.js compatible with Angular 19, npm, Java 17, MySQL, and your own Okta SPA and Stripe test credentials.
 
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
-
-```bash
-ng generate component component-name
-```
-
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
-
-```bash
-ng generate --help
-```
-
-## Building
-
-To build the project run:
+1. Create an empty MySQL database named `full-stack-ecommerce` and import `database/schema-and-seed.sql`. The script contains no customer, address or order records.
+2. Configure the backend environment variables: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `OKTA_CLIENT_ID`, `OKTA_ISSUER`, `STRIPE_SECRET_KEY`. The local frontend origin defaults to `https://localhost:4200`.
+3. Generate a local PKCS12 keystore and set `SSL_KEYSTORE` (a file URI), `SSL_KEYSTORE_PASSWORD`, and optionally `SSL_KEY_ALIAS` (default: luv2code). Keep the keystore outside Git.
+4. From `backend/`, run `./mvnw spring-boot:run` (Windows: `mvnw.cmd spring-boot:run`). The local API uses `https://localhost:8443/api`.
+5. Set your own Okta issuer and SPA client ID in `src/app/config/my-app-config.ts`. Set your Stripe **publishable test key** and API URL in both `src/environments/environment*.ts` files. Register `https://localhost:4200/login/callback` in your Okta SPA.
+6. Generate a trusted local TLS certificate and private key at `ssl-localhost/localhost.crt` and `ssl-localhost/localhost.key` (both ignored by Git).
+7. In the repository root, run:
 
 ```bash
-ng build
+npm ci
+npm start
 ```
 
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
+Open https://localhost:4200. Trust your own local development certificates through your normal local development setup.
 
-## Running unit tests
+## Tests and builds
 
-To execute unit tests with the [Karma](https://karma-runner.github.io) test runner, use the following command:
+- Frontend: `npm test` and `npm run build`
+- Backend: from `backend/`, run `./mvnw test` (Windows: `mvnw.cmd test`). Integration tests may require a configured database and authentication/payment settings.
 
-```bash
-ng test
-```
+The backend also includes a `prod` Spring profile for environment-based deployment configuration. Configure the frontend API URL and Okta redirect URI for your deployment.
 
-## Running end-to-end tests
+## Security and demo data
 
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+This public version intentionally excludes private keys, local certificates, real service credentials, IDE metadata, and customer/order records. Never commit database passwords, Stripe secret keys or private certificates. Use your own test credentials and local configuration.
