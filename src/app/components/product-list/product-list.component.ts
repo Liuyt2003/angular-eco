@@ -1,9 +1,11 @@
-import { Component, OnInit } from '@angular/core';
-import { ProductService } from '../../services/product.service';
+import { Component, OnInit, OnDestroy } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Observable, Subscription, retry, throwError, timer } from 'rxjs';
+import { ProductService, GetResponseProducts } from '../../services/product.service';
 import { Product } from '../../common/product';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterModule } from '@angular/router';
-import { NgbPagination, NgbPaginationModule } from '@ng-bootstrap/ng-bootstrap';
+import { NgbPaginationModule } from '@ng-bootstrap/ng-bootstrap';
 import { CartItem } from '../../common/cart-item';
 import { CartService } from '../../services/cart.service';
 
@@ -13,8 +15,12 @@ import { CartService } from '../../services/cart.service';
   templateUrl: './product-list-grid.component.html',
   styleUrl: './product-list.component.css'
 })
-export class ProductListComponent implements OnInit{
-  products:Product[]=[];
+export class ProductListComponent implements OnInit, OnDestroy {
+  products: Product[] = [];
+  loading = true;
+  loadError = false;
+  private productRequest?: Subscription;
+  private routeSubscription?: Subscription;
   currentCategoryId:number=5;
   previousCategoryId: number=1;
   searchMode:boolean=false;
@@ -29,11 +35,16 @@ export class ProductListComponent implements OnInit{
 
   constructor(private productService:ProductService,private cartService:CartService,private route:ActivatedRoute){}
     ngOnInit(){
-      this.route.paramMap.subscribe(()=>{
+      this.routeSubscription = this.route.paramMap.subscribe(()=>{
         this.listProducts();
       })
     
   }
+  ngOnDestroy(): void {
+    this.routeSubscription?.unsubscribe();
+    this.productRequest?.unsubscribe();
+  }
+
   listProducts(){
     this.searchMode=this.route.snapshot.paramMap.has('keyword');
     if(this.searchMode){
@@ -55,7 +66,7 @@ export class ProductListComponent implements OnInit{
     this.previousKeyword=theKeyword;
     console.log(`keyword=${theKeyword},thePageNumber=${this.thePageNumber}`);
     
-    this.productService.searchProductsPaginate(this.thePageNumber-1,this.thePageSize,theKeyword).subscribe(this.processResult())
+    this.loadProducts(this.productService.searchProductsPaginate(this.thePageNumber-1,this.thePageSize,theKeyword));
   }
   handleListProducts(){
 const hasCategoryId:boolean=this.route.snapshot.paramMap.has('id');
@@ -86,9 +97,7 @@ const hasCategoryId:boolean=this.route.snapshot.paramMap.has('id');
     console.log(`currentCategoryId=${this.currentCategoryId},thePageNumber=${this.thePageNumber}`);
     
 
-    this.productService.getProductListPaginate(this.thePageNumber-1,this.thePageSize,this.currentCategoryId).subscribe(
-     this.processResult()
-    );
+    this.loadProducts(this.productService.getProductListPaginate(this.thePageNumber-1,this.thePageSize,this.currentCategoryId));
   }
 
   updatePageSize(pageSize:string){
@@ -97,13 +106,34 @@ const hasCategoryId:boolean=this.route.snapshot.paramMap.has('id');
     this.listProducts();
   }
 
-  processResult(){
-    return (data:any)=>{
-      this.products=data._embedded.products;
-      this.thePageNumber=data.page.number+1;
-      this.thePageSize=data.page.size;
-      this.theTotalElements=data.page.totalElements
-    }
+  private loadProducts(request: Observable<GetResponseProducts>): void {
+    this.productRequest?.unsubscribe();
+    this.loading = true;
+    this.loadError = false;
+    this.products = [];
+
+    this.productRequest = request.pipe(
+      retry({
+        count: 2,
+        delay: (error: HttpErrorResponse, attempt) =>
+          error.status === 0 || error.status === 408 || error.status === 429 ||
+          error.status >= 500
+            ? timer(attempt * 1500)
+            : throwError(() => error)
+      })
+    ).subscribe({
+      next: data => {
+        this.products = data._embedded?.products ?? [];
+        this.thePageNumber = data.page.number + 1;
+        this.thePageSize = data.page.size;
+        this.theTotalElements = data.page.totalElements;
+        this.loading = false;
+      },
+      error: () => {
+        this.loading = false;
+        this.loadError = true;
+      }
+    });
   }
   addToCart(theProduct:Product){
     console.log(`Adding to cart :${theProduct.name},${theProduct.unitPrice}`);
