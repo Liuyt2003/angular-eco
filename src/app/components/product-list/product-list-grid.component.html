@@ -1,7 +1,14 @@
 <div class="main-content">
   <div class="section-content section-content-p30">
     <div class="container-fluid">
-      <div class="row">
+      <div class="row" [attr.aria-busy]="loading">
+        <div *ngIf="loading" class="col-md-12 alert alert-info" role="status">
+          Loading products. Please wait…
+        </div>
+        <div *ngIf="loadError" class="col-md-12 alert alert-danger" role="alert">
+          Unable to load products. Please try again.
+          <button type="button" class="btn btn-outline-danger btn-sm ml-2" (click)="listProducts()">Retry</button>
+        </div>
         <div *ngFor="let tempProduct of products" class="col-md-3">
           <div class="product-box">
             <a routerLink="/products/{{ tempProduct.id }}">
@@ -25,7 +32,7 @@
         </div>
 
         <div
-          *ngIf="products.length == 0"
+          *ngIf="!loading && !loadError && products.length === 0"
           class="alert alert-warning col-md-12"
           role="alert"
         >
@@ -33,7 +40,7 @@
         </div>
       </div>
 
-      <div class="footer-pagination">
+      <div class="footer-pagination" *ngIf="!loading && !loadError">
         <div class="row"></div>
         <div class="col-md-6"></div>
         <div class="col-md-6">
