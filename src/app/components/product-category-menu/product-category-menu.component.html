@@ -1,6 +1,11 @@
 <div class="menu-sidebar-content js-scrollbar1">
   <nav class="navbar-sidebar">
     <ul class="list-unstyled navbar-list">
+      <li *ngIf="loading" role="status">Loading categories…</li>
+      <li *ngIf="loadError" role="alert">
+        Cannot load categories.
+        <button type="button" class="btn btn-link btn-sm" (click)="listProductCategories()">Retry</button>
+      </li>
       <li *ngFor="let tempProductCategory of productCategories">
         <a
           routerLink="/category/{{ tempProductCategory.id }}"
